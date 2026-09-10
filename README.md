@@ -1,90 +1,80 @@
 # Floppy Game Launcher
 
-Turn floppy disks into physical game launchers on Windows. Inserting a disk containing `autorun.txt` launches its configured game. Ejecting the disk requests a graceful close so the game can perform its normal save-and-exit handling.
+Turn floppy disks into physical Hydra game launchers on Windows. A numeric text filename supplies the Hydra game ID, so inserting a disk containing `653530.txt` launches object ID `653530`. Ejecting the disk resets the launch session but does not close the game.
 
 ## Features
 
-- Watches floppy drive `A:\` in the background.
-- Launches one game per disk insertion.
-- Supports direct executables and launchers such as Hydra or Steam.
-- Closes the configured game when the disk has been absent for three seconds.
-- Debounces temporary floppy read failures to prevent duplicate launches.
-- Responds to Windows volume arrival and removal events when a USB floppy drive is reconnected.
-- Logs disk, launch, ejection, and close activity for troubleshooting.
+- Runs as a lightweight C# Windows application without a console window.
+- Watches floppy drive `A:\` continuously.
+- Responds immediately to Windows volume notifications when the drive supports them.
+- Checks the disk at startup and after Windows volume-arrival notifications.
+- Performs no periodic disk polling.
+- Compares raw boot, FAT, and root-directory metadata to recognize swapped disks despite stale filesystem state.
+- Creates and checks a unique marker in the hidden `A:\things` folder when the disk is writable.
+- Provides `Ctrl+Shift+R` as a global shortcut to restart and rescan the floppy device.
+- Provides `Ctrl+Shift+Q` as a global shortcut to close the focused game after three seconds.
+- Launches the Hydra game named by the numeric `.txt` file once per disk insertion.
+- Never closes a game in response to disk removal.
 - Starts automatically when the current user signs in.
+- Logs media detection and launch activity for troubleshooting.
 
 ## Requirements
 
 - Windows 10 or Windows 11
-- Windows PowerShell 5.1
+- .NET Framework 4.8
 - A floppy drive assigned to `A:\`
 
 ## Install
 
-Download or clone this repository, open PowerShell in its folder, and run:
+Open PowerShell in this folder and run:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-The installer requests administrator access, copies the watcher to `%LOCALAPPDATA%\FloppyGameLauncher`, registers a highest-privilege scheduled task for the current user's logon, and starts it immediately. Running at the highest privilege allows the watcher to close games that a launcher starts as administrator.
+The installer requests administrator access, compiles `FloppyGameLauncher.cs` with Windows' built-in .NET Framework compiler, places the executable in `%LOCALAPPDATA%\FloppyGameLauncher`, registers a highest-privilege scheduled task for the current user's logon, and starts it immediately.
 
 ## Configure A Disk
 
-Create `autorun.txt` in the root of the floppy. A directly launched game only needs `path`; `title` and `arguments` are optional:
+Create an empty `.txt` file in the root of the floppy and use the Hydra object ID as its filename:
 
-```ini
-title=Example Game
-path="C:\Games\Example Game\ExampleGame.exe"
-arguments="-fullscreen"
+```text
+653530.txt
 ```
 
-Environment variables in `path` are supported:
+Another game uses its own ID:
 
-```ini
-path="%LOCALAPPDATA%\Programs\Example\Example.exe"
+```text
+322170.txt
 ```
 
-### Games Started By A Launcher
-
-When Hydra, Steam, or another launcher starts the game, add `process` with the game's executable name. This tells the watcher which process to close when the disk is ejected.
-
-Hydra example:
-
-```ini
-title=Geometry Dash
-path="%LOCALAPPDATA%\Programs\Hydra\Hydra.exe"
-arguments="hydralauncher://run?shop=steam&objectId=322170"
-process=GeometryDash
-```
-
-Do not include `.exe` in `process`. You can find the process name in Task Manager under the **Details** tab while the game is running.
+File contents are ignored. If multiple numeric `.txt` files are present, the launcher uses the first filename. Hydra must be installed at `%LOCALAPPDATA%\Programs\Hydra\Hydra.exe`.
 
 ## How It Works
 
-The watcher listens for Windows volume arrival and removal events and also performs an isolated raw-sector read before checking `A:\autorun.txt` every four seconds. Reading the physical media bypasses stale filesystem results from USB floppy drivers that continue reporting an ejected disk as present. Each hardware probe runs in a hidden child process; if the driver does not respond within 2.5 seconds, that probe is terminated without freezing the main watcher. It parses the file and launches the configured executable once for that disk session. The disk must remain unavailable across consecutive fallback checks before the watcher treats it as ejected; this avoids duplicate launches caused by temporary read failures.
+The application uses a hidden native window to receive Windows volume arrival and removal notifications. It checks `A:\` once at startup and after a volume-arrival notification. It performs no periodic disk access.
 
-On ejection, the watcher sends the game a standard Windows close request (`WM_CLOSE`). If the process does not expose a main window through .NET, the watcher also sends the request to each top-level window owned by that process. It does not force-kill the process.
+Each requested media check starts a lightweight copy of the executable in probe mode. The probe asks the drive to verify its removable media directly, falls back to filesystem readiness when needed, and hashes raw boot, FAT, and root-directory metadata. A changed disk identity causes the stale volume to be dismounted and rescanned. If a driver does not respond within 2.5 seconds, the monitor terminates that probe without freezing.
+
+Press `Ctrl+Shift+R` after swapping disks if Windows does not report the change or still shows the previous disk. The global shortcut restarts the Windows floppy-device class, clears the launch session, and scans the drive again. Do not use it while writing to a floppy.
+
+Press `Ctrl+Shift+Q` while the game window is focused to request that window to close after a three-second delay. The application captures the focused window when the shortcut is pressed, verifies it is still the same window after the delay, and sends a standard Windows close request. It does not force-kill the process. Because this is a global shortcut, it can close any focused application, not only games.
+
+For a file named `<id>.txt`, the application launches Hydra with `hydralauncher://run?shop=steam&objectId=<id>` and remembers that the current disk has launched. It does not retain, inspect, or close the launched game process.
+
+On first detection of a writable disk, the application creates the hidden file `A:\things\disk.id` containing a unique identifier. It compares this marker on later checks as an additional way to recognize disk changes. Marker creation is optional; write-protected disks continue to work without it.
 
 ## Logs
 
-The watcher records timestamped activity in:
+The application records timestamped activity in:
 
 ```text
 %LOCALAPPDATA%\FloppyGameLauncher\floppy-autorun.log
 ```
 
-The log includes watcher startup, volume arrival/removal events, disk detection, launch results, temporary media failures, confirmed ejection, and game close requests.
-
-Malformed configurations without a `path` value are logged and checked again after four seconds, allowing the file to be corrected without ejecting the disk.
-
-## Saving Limitation
-
-A graceful close gives the game an opportunity to run its normal save-on-exit behavior, but the watcher cannot guarantee that every game saves. Games that only save through an in-game menu must still be saved manually before ejecting the disk.
-
 ## Security
 
-Only use trusted floppy disks. Anyone who can modify `autorun.txt` can configure the watcher to launch an executable already present on your computer.
+Only use trusted floppy disks. A numeric `.txt` filename can request that Hydra launch its corresponding game.
 
 ## Uninstall
 
