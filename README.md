@@ -1,85 +1,63 @@
+<img src="docs/floppy.png" width="84" height="84" align="right" alt="Purple floppy disk">
+
 # Floppy Game Launcher
 
-Turn floppy disks into physical Hydra game launchers on Windows. A numeric text filename supplies the Hydra game ID, so inserting a disk containing `653530.txt` launches object ID `653530`. Ejecting the disk resets the launch session but does not close the game.
+Launch a game in Hydra Neo by inserting a floppy disk. An empty file named `653530.txt` on drive `A:\` tells the launcher to open the game with Steam ID `653530`. The game stays installed on your PC.
 
-## Features
+**[Download Floppy Game Launcher for Windows](https://github.com/hdlolhfff/floppy-game-launcher/releases/latest/download/FloppyGameLauncher.exe)** · [Release notes](https://github.com/hdlolhfff/floppy-game-launcher/releases)
 
-- Runs as a lightweight C# Windows application without a console window.
-- Watches floppy drive `A:\` continuously.
-- Responds immediately to Windows volume notifications when the drive supports them.
-- Checks the disk at startup and after Windows volume-arrival notifications.
-- Performs no periodic disk polling.
-- Compares raw boot, FAT, and root-directory metadata to recognize swapped disks despite stale filesystem state.
-- Creates and checks a unique marker in the hidden `A:\things` folder when the disk is writable.
-- Provides `Ctrl+Shift+R` as a global shortcut to restart and rescan the floppy device.
-- Provides `Ctrl+Shift+Q` as a global shortcut to close the focused game after three seconds.
-- Launches the Hydra game named by the numeric `.txt` file once per disk insertion.
-- Never closes a game in response to disk removal.
-- Starts automatically when the current user signs in.
-- Logs media detection and launch activity for troubleshooting.
+## Get started
 
-## Requirements
+You need Windows 10 or 11, .NET Framework 4.8, a floppy drive assigned to `A:\`, and Hydra with its `hydralauncher://` link handler registered. Make sure the game launches from your Hydra library first.
 
-- Windows 10 or Windows 11
-- .NET Framework 4.8
-- A floppy drive assigned to `A:\`
+1. Save `FloppyGameLauncher.exe` in a folder you intend to keep. The executable is standalone.
+2. Create a blank text file at the root of a floppy and name it after the game's numeric Steam ID. Enable file extensions in Explorer to avoid a double `.txt` extension.
+3. Run the launcher. It starts minimized and checks the drive once. Open the purple floppy icon on the taskbar or in the notification area to see the selected game.
+4. Insert a disk to launch its game. If Windows misses the disk change, press **Ctrl+Shift+R**. Ejecting the disk leaves the game running.
 
-## Install
+### Upgrading an existing installation
 
-Open PowerShell in this folder and run:
+Stop the old **Floppy Game Launcher** task in Task Scheduler before replacing its executable. Keep a backup and put the new file at the task's existing path, usually `%LOCALAPPDATA%\FloppyGameLauncher\FloppyGameLauncher.exe`. Start the task again. Its sign-in trigger still works. Version 2 uses Windows' registered Hydra handler, so it can find Hydra Neo after the original Hydra folder has moved.
 
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
-```
+## Controls
 
-The installer requests administrator access, compiles `FloppyGameLauncher.cs` with Windows' built-in .NET Framework compiler, places the executable in `%LOCALAPPDATA%\FloppyGameLauncher`, registers a highest-privilege scheduled task for the current user's logon, and starts it immediately.
+| Control | What it does |
+| --- | --- |
+| **Launch game** | Reads the disk again and launches the displayed game. If the selection changed, review it and click again. |
+| **Rescan** | Updates the display without launching a game. |
+| **Ctrl+Shift+R** | Refreshes the drive and launches the game, even if that disk has already launched once. |
+| **Ctrl+Shift+Q** | Sends a close request after three seconds to the window that had focus when you pressed the keys. This works on other apps too. |
+| **Activity log** | Shows the latest 40 entries. Choose **Refresh** to load newer entries. |
+| **Minimize** | Keeps the launcher on the taskbar. |
+| **Close (X)** | Hides the window in the notification area. Right-click the tray icon and choose **Exit launcher** to quit. |
 
-## Configure A Disk
+Both global shortcuts log silently. A target application can still show its own save or exit prompts. The launcher never force-quits the focused application.
 
-Create an empty `.txt` file in the root of the floppy and use the Hydra object ID as its filename:
+## Startup and drive behavior
 
-```text
-653530.txt
-```
+- For automatic startup, place a shortcut to the executable in your Windows Startup folder (`shell:startup`). Skip this step if an existing scheduled task already starts the launcher.
+- To open the window without launching an inserted game, add `--show` to a shortcut's target. Opening a second copy restores the running window.
+- A normal session rescans the drive on **Ctrl+Shift+R**. An already elevated session first restarts the Windows floppy device class to clear stale USB drive listings. **Avoid this shortcut while writing to any floppy disk.**
+- The launcher listens for Windows volume changes without polling the drive. A separate scan process keeps the window responsive if the drive stalls.
+- The launcher reads filenames and an optional hidden `A:\things\disk.id` marker. It makes no changes to the disk. If there is no numeric text filename in the root, it also checks `A:\things`. When multiple files match in one directory, it selects the first in alphabetical order and logs the choice.
+- Only use disks you trust. A valid numeric filename can start the matching game in your library.
 
-Another game uses its own ID:
+## Troubleshooting
 
-```text
-322170.txt
-```
+If you see a Steam ID instead of a title, the name may be missing from Hydra's local download logs. The ID still works. If the app reports **Hydra unavailable**, check that Hydra is installed and has registered its game links with Windows.
 
-File contents are ignored. If multiple numeric `.txt` files are present, the launcher uses the first filename. Hydra must be installed at `%LOCALAPPDATA%\Programs\Hydra\Hydra.exe`.
-
-## How It Works
-
-The application uses a hidden native window to receive Windows volume arrival and removal notifications. It checks `A:\` once at startup and after a volume-arrival notification. It performs no periodic disk access.
-
-Each requested media check starts a lightweight copy of the executable in probe mode. The probe asks the drive to verify its removable media directly, falls back to filesystem readiness when needed, and hashes raw boot, FAT, and root-directory metadata. A changed disk identity causes the stale volume to be dismounted and rescanned. If a driver does not respond within 2.5 seconds, the monitor terminates that probe without freezing.
-
-Press `Ctrl+Shift+R` after swapping disks if Windows does not report the change or still shows the previous disk. The global shortcut restarts the Windows floppy-device class, clears the launch session, and scans the drive again. Do not use it while writing to a floppy.
-
-Press `Ctrl+Shift+Q` while the game window is focused to request that window to close after a three-second delay. The application captures the focused window when the shortcut is pressed, verifies it is still the same window after the delay, and sends a standard Windows close request. It does not force-kill the process. Because this is a global shortcut, it can close any focused application, not only games.
-
-For a file named `<id>.txt`, the application launches Hydra with `hydralauncher://run?shop=steam&objectId=<id>` and remembers that the current disk has launched. It does not retain, inspect, or close the launched game process.
-
-On first detection of a writable disk, the application creates the hidden file `A:\things\disk.id` containing a unique identifier. It compares this marker on later checks as an additional way to recognize disk changes. Marker creation is optional; write-protected disks continue to work without it.
-
-## Logs
-
-The application records timestamped activity in:
-
-```text
-%LOCALAPPDATA%\FloppyGameLauncher\floppy-autorun.log
-```
-
-## Security
-
-Only use trusted floppy disks. A numeric `.txt` filename can request that Hydra launch its corresponding game.
+The full log is at `%LOCALAPPDATA%\FloppyGameLauncher\floppy-autorun.log`. A “Sent” entry confirms the handoff to Windows. Check Hydra if the game does not open.
 
 ## Uninstall
 
-Run:
+Choose **Exit launcher** from the tray. Remove the launcher's Startup shortcut or sign-in task if you use one, then remove the executable. The activity log stays in your local app data folder.
 
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\uninstall.ps1
+## Build and test
+
+The application is written in C# with WPF. The .NET Framework build uses the compiler and Windows libraries already on the machine. From the repository root on 64-bit Windows, run the following command.
+
+```text
+C:\Windows\Microsoft.NET\Framework64\v4.0.30319\MSBuild.exe Launcher\FloppyGameLauncher.csproj /t:Test
 ```
+
+The output is `Launcher\bin\FloppyGameLauncher.exe`. The tests use temporary folders to simulate disk changes and validate game links. They run without a physical floppy drive or a running Hydra instance.

@@ -1,0 +1,30 @@
+<Project ToolsVersion="4.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- Use the compiler and WPF assemblies included with Windows .NET Framework. -->
+  <PropertyGroup>
+    <OutputPath>bin\</OutputPath>
+    <TargetPath>$(OutputPath)FloppyGameLauncher.exe</TargetPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Lib Include="System.dll;System.Core.dll;System.Drawing.dll;System.Windows.Forms.dll;System.Xaml.dll"/>
+    <Lib Include="$(MSBuildToolsPath)\WPF\WindowsBase.dll;$(MSBuildToolsPath)\WPF\PresentationCore.dll;$(MSBuildToolsPath)\WPF\PresentationFramework.dll"/>
+    <Code Include="Program.cs;Disk.cs;Windows.cs;Dashboard.cs"/>
+    <Resource Include="Dashboard.xaml"><LogicalName>Dashboard.xaml</LogicalName></Resource>
+    <Resource Include="$(OutputPath)Floppy.ico"><LogicalName>Floppy.ico</LogicalName></Resource>
+  </ItemGroup>
+  <Target Name="Icon">
+    <MakeDir Directories="$(OutputPath)"/>
+    <Csc Sources="IconMaker.cs" TargetType="exe" OutputAssembly="$(OutputPath)IconMaker.exe" References="System.dll;System.Drawing.dll" Optimize="true"/>
+    <Exec Command="&quot;$(OutputPath)IconMaker.exe&quot; &quot;$(OutputPath)Floppy.ico&quot;"/>
+  </Target>
+  <Target Name="Build" DependsOnTargets="Icon">
+    <Csc Sources="@(Code)" References="@(Lib)" Resources="@(Resource)" OutputAssembly="$(TargetPath)"
+         TargetType="winexe" Platform="anycpu" Win32Icon="$(OutputPath)Floppy.ico" Win32Manifest="App.manifest"
+         CodePage="65001" Optimize="true" TreatWarningsAsErrors="true"/>
+    <Message Text="Built $(TargetPath)" Importance="high"/>
+  </Target>
+  <Target Name="Test" DependsOnTargets="Build">
+    <Csc Sources="Tests.cs;Disk.cs;Windows.cs" References="@(Lib)" OutputAssembly="$(OutputPath)Tests.exe"
+         TargetType="exe" CodePage="65001" Optimize="true" TreatWarningsAsErrors="true"/>
+    <Exec Command="&quot;$(OutputPath)Tests.exe&quot;"/>
+  </Target>
+</Project>
